@@ -34,8 +34,27 @@ Point a script tag at jsDelivr, which serves straight from this repo:
 <script async src="https://cdn.jsdelivr.net/gh/Great-Outdoor-Hubs/outdoor-embeds@1/src/river-gauge.js"></script>
 ```
 
-Or download the file from `src/` and serve it yourself. Both work identically. The
-script derives its own origin at runtime, so self-hosting needs no configuration.
+Or download the file from `src/` and serve it yourself. Both work identically.
+
+> ### Set `data-href` and `data-brand` when loading from a CDN
+>
+> Each widget renders a "read more" link, and by default it derives both the link
+> target and the attribution label from **the origin serving the script**. That is
+> the right default when you self-host, but it is wrong when you load from
+> jsDelivr: you get a link to `https://cdn.jsdelivr.net` labelled "Cdn", which is
+> a dead end for your visitors.
+>
+> So on a CDN install, always set both:
+>
+> ```html
+> <div class="goh-river-gauge"
+>      data-site="04292201"
+>      data-name="Lamoille River"
+>      data-href="https://your-site.example/rivers/lamoille"
+>      data-brand="Your Site"></div>
+> ```
+>
+> Every example below sets them for this reason.
 
 ## River gauge
 
@@ -44,7 +63,9 @@ Live streamflow for any USGS gauge, with a 7-day sparkline.
 ```html
 <div class="goh-river-gauge"
      data-name="Lamoille River"
-     data-site="04292201"></div>
+     data-site="04292201"
+     data-href="https://your-site.example/rivers/lamoille"
+     data-brand="Your Site"></div>
 <script async src="https://cdn.jsdelivr.net/gh/Great-Outdoor-Hubs/outdoor-embeds@1/src/river-gauge.js"></script>
 ```
 
@@ -77,7 +98,9 @@ A 7-day wave forecast for any coordinate.
 <div class="goh-surf-forecast"
      data-name="Ocean Beach"
      data-lat="37.76"
-     data-lng="-122.51"></div>
+     data-lng="-122.51"
+     data-href="https://your-site.example/surf/ocean-beach"
+     data-brand="Your Site"></div>
 <script async src="https://cdn.jsdelivr.net/gh/Great-Outdoor-Hubs/outdoor-embeds@1/src/surf-forecast.js"></script>
 ```
 
