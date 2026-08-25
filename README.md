@@ -9,6 +9,9 @@ bundler, no API key, no npm install. Together they are about 60KB of plain ES5,
 and each renders into a Shadow DOM so it neither inherits your page's CSS nor
 leaks into it.
 
+**[Live demo](https://great-outdoor-hubs.github.io/outdoor-embeds/)** with real
+gauges and real forecasts, fetched in your browser.
+
 They are the widgets that power the embed panels on the
 [Great Outdoor Hubs](https://greatoutdoorhubs.com) network, published here so
 anyone can self-host or adapt them.
