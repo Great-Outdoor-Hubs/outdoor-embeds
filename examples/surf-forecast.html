@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Surf forecast widget examples</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        max-width: 720px;
+        margin: 40px auto;
+        padding: 0 20px;
+        line-height: 1.5;
+      }
+      h2 { margin-top: 40px; font-size: 16px; color: #475569; }
+      a { color: crimson; }
+    </style>
+  </head>
+  <body>
+    <h1>Surf and marine forecast</h1>
+    <p>Seven-day wave forecast from Open-Meteo Marine. Coordinates must be over
+      water: Marine returns nothing for inland points, which renders the fallback
+      link.</p>
+
+    <h2>Default card, light theme</h2>
+    <div class="goh-surf-forecast" data-name="Ocean Beach" data-lat="37.76" data-lng="-122.51"></div>
+    <a href="https://www.ndbc.noaa.gov/">Ocean Beach surf forecast</a>
+
+    <h2>Dark theme</h2>
+    <div class="goh-surf-forecast" data-name="Pipeline" data-lat="21.665" data-lng="-158.053" data-theme="dark"></div>
+    <a href="https://www.ndbc.noaa.gov/">Pipeline surf forecast</a>
+
+    <h2>Compact badge, auto theme</h2>
+    <div
+      class="goh-surf-forecast"
+      data-name="Nazare"
+      data-lat="39.605"
+      data-lng="-9.085"
+      data-variant="now"
+      data-theme="auto"
+    ></div>
+    <a href="https://www.ndbc.noaa.gov/">Nazare surf forecast</a>
+
+    <script async src="../src/surf-forecast.js"></script>
+  </body>
+</html>

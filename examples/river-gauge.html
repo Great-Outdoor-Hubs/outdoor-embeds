@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>River gauge widget examples</title>
+    <style>
+      body {
+        font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        max-width: 720px;
+        margin: 40px auto;
+        padding: 0 20px;
+        line-height: 1.5;
+      }
+      h2 { margin-top: 40px; font-size: 16px; color: #475569; }
+      /* Deliberately loud page styles: the widget renders in a Shadow DOM, so
+         none of this should reach inside it. */
+      div { border: 0; }
+      a { color: crimson; }
+    </style>
+  </head>
+  <body>
+    <h1>River gauge</h1>
+    <p>Live USGS streamflow. Open the console if a card does not appear: the
+      gauge may be offline, which renders the fallback link instead.</p>
+
+    <h2>Default card, light theme</h2>
+    <div class="goh-river-gauge" data-name="Lamoille River" data-site="04292201"></div>
+    <a href="https://waterdata.usgs.gov/monitoring-location/04292201/">Lamoille River flow</a>
+
+    <h2>Dark theme</h2>
+    <div class="goh-river-gauge" data-name="Housatonic River" data-site="01200500" data-theme="dark"></div>
+    <a href="https://waterdata.usgs.gov/monitoring-location/01200500/">Housatonic River flow</a>
+
+    <h2>Compact badge, custom accent</h2>
+    <div
+      class="goh-river-gauge"
+      data-name="Deerfield River"
+      data-site="01168500"
+      data-variant="now"
+      data-accent="#b45309"
+    ></div>
+    <a href="https://waterdata.usgs.gov/monitoring-location/01168500/">Deerfield River flow</a>
+
+    <script async src="../src/river-gauge.js"></script>
+  </body>
+</html>

@@ -1,0 +1,39 @@
+{
+  "name": "outdoor-embeds",
+  "version": "1.0.0",
+  "description": "Dependency-free, keyless embeddable widgets for outdoor conditions: USGS river gauges, Open-Meteo surf forecasts, and Go/No-Go conditions cards.",
+  "keywords": [
+    "usgs",
+    "river",
+    "streamflow",
+    "surf",
+    "forecast",
+    "marine",
+    "weather",
+    "widget",
+    "embed",
+    "shadow-dom",
+    "no-dependencies",
+    "outdoors"
+  ],
+  "homepage": "https://greatoutdoorhubs.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Great-Outdoor-Hubs/outdoor-embeds.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Great-Outdoor-Hubs/outdoor-embeds/issues"
+  },
+  "license": "MIT",
+  "scripts": {
+    "test": "node test/render.mjs"
+  },
+  "devDependencies": {
+    "puppeteer": "^24.0.0"
+  },
+  "files": [
+    "src"
+  ],
+  "sideEffects": true,
+  "private": false
+}
