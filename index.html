@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Outdoor Embeds: live demo</title>
+    <meta
+      name="description"
+      content="Live demo of three dependency-free, keyless embeddable widgets for outdoor conditions: USGS river gauges and Open-Meteo surf forecasts."
+    />
+    <!-- Inline so the demo makes zero requests it does not need, and so anyone
+         opening devtools on a widget library does not meet a 404 first. -->
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ctext y='14' font-size='14'%3E%F0%9F%8C%8A%3C/text%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #ffffff;
+        --fg: #0f172a;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --code-bg: #f8fafc;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0b1220;
+          --fg: #e2e8f0;
+          --muted: #94a3b8;
+          --line: #1e293b;
+          --code-bg: #111a2b;
+        }
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 48px 20px 80px;
+        background: var(--bg);
+        color: var(--fg);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        line-height: 1.6;
+      }
+      .wrap { max-width: 760px; margin: 0 auto; }
+      h1 { font-size: 2rem; margin: 0 0 8px; letter-spacing: -0.02em; }
+      h2 { font-size: 1.15rem; margin: 56px 0 4px; letter-spacing: -0.01em; }
+      p.lede { color: var(--muted); margin: 0 0 8px; }
+      p.note { color: var(--muted); font-size: 0.925rem; }
+      a { color: inherit; text-underline-offset: 3px; }
+      pre {
+        background: var(--code-bg);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        padding: 14px 16px;
+        overflow-x: auto;
+        font-size: 0.85rem;
+        line-height: 1.5;
+      }
+      code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+      .demo { margin: 20px 0 8px; }
+      .row { display: flex; flex-wrap: wrap; gap: 16px; }
+      .row > * { flex: 1 1 300px; min-width: 0; }
+      hr { border: 0; border-top: 1px solid var(--line); margin: 0; }
+      footer { margin-top: 72px; color: var(--muted); font-size: 0.9rem; }
+      .pill {
+        display: inline-block; border: 1px solid var(--line); border-radius: 999px;
+        padding: 2px 10px; font-size: 0.8rem; color: var(--muted); margin-right: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1>Outdoor Embeds</h1>
+      <p class="lede">
+        Dependency-free, keyless widgets for outdoor conditions. One script tag and one
+        div. No build step, no framework, no API key, no account.
+      </p>
+      <p>
+        <span class="pill">MIT</span><span class="pill">~16KB each</span
+        ><span class="pill">Shadow DOM</span><span class="pill">zero dependencies</span>
+      </p>
+      <p class="note">
+        Everything below is live, fetched in your browser right now.
+        <a href="https://github.com/Great-Outdoor-Hubs/outdoor-embeds">Source and docs on GitHub</a>.
+      </p>
+
+      <hr />
+
+      <h2>River gauge</h2>
+      <p class="note">
+        Live streamflow for any USGS gauge, with a 7-day sparkline. Talks straight to
+        USGS Water Services from the visitor's browser, so no backend is involved.
+      </p>
+      <div class="demo row">
+        <div
+          class="goh-river-gauge"
+          data-name="Lamoille River"
+          data-site="04292201"
+          data-href="https://paddlinghubs.com/rivers"
+          data-brand="Outdoor Embeds"
+        ></div>
+        <div
+          class="goh-river-gauge"
+          data-name="Housatonic River"
+          data-site="01200500"
+          data-theme="dark"
+          data-href="https://paddlinghubs.com/rivers"
+          data-brand="Outdoor Embeds"
+        ></div>
+      </div>
+      <pre><code>&lt;div class="goh-river-gauge"
+     data-site="04292201"
+     data-name="Lamoille River"
+     data-href="https://your-site.example/rivers/lamoille"
+     data-brand="Your Site"&gt;&lt;/div&gt;
+&lt;script async src="https://cdn.jsdelivr.net/gh/Great-Outdoor-Hubs/outdoor-embeds@1/src/river-gauge.js"&gt;&lt;/script&gt;</code></pre>
+
+      <h2>Surf and marine forecast</h2>
+      <p class="note">
+        Seven-day wave forecast for any coordinate over water, from the Open-Meteo
+        Marine API. Also keyless, also no backend.
+      </p>
+      <div class="demo row">
+        <div
+          class="goh-surf-forecast"
+          data-name="Ocean Beach"
+          data-lat="37.76"
+          data-lng="-122.51"
+          data-href="https://surfinghubs.com/surf-forecast"
+          data-brand="Outdoor Embeds"
+        ></div>
+        <div
+          class="goh-surf-forecast"
+          data-name="Pipeline"
+          data-lat="21.665"
+          data-lng="-158.053"
+          data-theme="dark"
+          data-href="https://surfinghubs.com/surf-forecast"
+          data-brand="Outdoor Embeds"
+        ></div>
+      </div>
+      <pre><code>&lt;div class="goh-surf-forecast"
+     data-lat="37.76" data-lng="-122.51"
+     data-name="Ocean Beach"
+     data-href="https://your-site.example/surf/ocean-beach"
+     data-brand="Your Site"&gt;&lt;/div&gt;
+&lt;script async src="https://cdn.jsdelivr.net/gh/Great-Outdoor-Hubs/outdoor-embeds@1/src/surf-forecast.js"&gt;&lt;/script&gt;</code></pre>
+
+      <h2>Compact badges</h2>
+      <p class="note">Both widgets ship a one-line variant with <code>data-variant="now"</code>.</p>
+      <div class="demo">
+        <div
+          class="goh-river-gauge"
+          data-name="Deerfield River"
+          data-site="01168500"
+          data-variant="now"
+          data-accent="#b45309"
+          data-href="https://paddlinghubs.com/rivers"
+          data-brand="Outdoor Embeds"
+        ></div>
+        <div style="height: 10px"></div>
+        <div
+          class="goh-surf-forecast"
+          data-name="Nazare"
+          data-lat="39.605"
+          data-lng="-9.085"
+          data-variant="now"
+          data-href="https://surfinghubs.com/surf-forecast"
+          data-brand="Outdoor Embeds"
+        ></div>
+      </div>
+
+      <h2>A third widget, and an honest caveat</h2>
+      <p class="note">
+        The repo also carries a Go/No-Go conditions card. Unlike the two above it reads
+        an endpoint on the host serving it, so it only works from a Great Outdoor Hubs
+        origin and cannot be demonstrated here. It is included because the rendering,
+        theming and fallback logic are worth reading, not because it is standalone.
+      </p>
+
+      <h2>Why the fallback link matters</h2>
+      <p class="note">
+        Each example in the docs pairs the div with a plain anchor. If the script is
+        blocked, fails, or has not run yet, the visitor still gets a working link
+        instead of an empty box. The widget replaces the div and leaves the anchor
+        alone, so it costs nothing when things work.
+      </p>
+
+      <footer>
+        <p>
+          Built by <a href="https://greatoutdoorhubs.com">Great Outdoor Hubs</a>. River
+          data from the U.S. Geological Survey, surf data from
+          <a href="https://open-meteo.com">Open-Meteo</a>. Both free, neither requires a
+          key. MIT licensed.
+        </p>
+      </footer>
+    </div>
+
+    <script async src="./src/river-gauge.js"></script>
+    <script async src="./src/surf-forecast.js"></script>
+  </body>
+</html>
