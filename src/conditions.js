@@ -71,7 +71,7 @@
   // colour is never the only channel).
   var VERDICT = {
     go: { label: 'Go', fg: '#065f46', bg: '#d1fae5', dot: '#10b981' },
-    caution: { label: 'Caution', fg: '#854d0e', bg: '#fef3c7', dot: '#f59e0b' },
+    caution: { label: 'Maybe', fg: '#854d0e', bg: '#fef3c7', dot: '#f59e0b' },
     'no-go': { label: 'No go', fg: '#991b1b', bg: '#fee2e2', dot: '#ef4444' },
   }
 
