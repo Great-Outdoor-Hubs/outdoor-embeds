@@ -328,21 +328,26 @@
   }
 
   /**
-   * The photo's own CSS. The light card shows the sky as a soft band fading
-   * into white under the header; the dark card is the hub's photo tile (full
+   * The photo's own CSS. The light card is frosted glass over the sky (the
+   * photo blurred under a white pane); the dark card is the hub's photo tile (full
    * photo, dark wash top and bottom, the weather moving). See `darkRules`.
    */
   function sceneStyles() {
     return (
       '.card,.badge{position:relative;overflow:hidden;isolation:isolate}' +
-      '.scn{position:absolute;left:0;right:0;top:0;height:170px;z-index:-1;pointer-events:none;overflow:hidden;' +
-      '-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent);' +
-      'mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent)}' +
-      '.badge .scn{height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}' +
+      // Light = frosted glass (founder, 2026-11-03: the faded photo band read
+      // poorly; "a blur effect or glass effect"): the whole photo, blurred,
+      // under a translucent white pane, so the dark text keeps a light ground.
+      '.scn{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}' +
       // Inset past the edges so the drift never shows one.
-      '.ph{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:.24;' +
+      '.ph{position:absolute;inset:-12%;background-size:cover;background-position:center;filter:blur(18px) saturate(1.2);' +
       'animation:goh-drift 48s ease-in-out infinite alternate;will-change:transform}' +
-      '.wash{position:absolute;inset:0}' +
+      '.wash{position:absolute;inset:0;background:rgba(255,255,255,.68)}' +
+      // The light sheets' pale greys (#94a3b8) were picked for white; on glass
+      // over a storm or a canyon they wash out, so secondary text darkens a step.
+      '.foot,.credit,.date,.note,.legend,.mdetail,.out,.nws-credit,.day-l,.big small,.wave small,' +
+      '.b-wave small,.b-val small,.fc-temp small,.when small,.quiet-note{color:#475569;opacity:1}' +
+      '.ttl,.lead-label,.row dt,.fc-sky,.dow,.meta,.facts,.away,.detail,.band-l,.msg{color:#334155}' +
       '.fx{display:none;position:absolute;inset:0}' +
       '@keyframes goh-drift{from{transform:scale(1.02) translate3d(-1.5%,0,0)}to{transform:scale(1.02) translate3d(1.5%,0,0)}}' +
       '.glow{position:absolute;inset:0;animation:goh-breathe 7s ease-in-out infinite;background:radial-gradient(circle at 84% -6%,' +
@@ -381,8 +386,7 @@
   function darkSceneRules() {
     return (
       '.card,.badge{background:#0f172a;border-color:rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.45)}' +
-      '.scn{bottom:0;height:auto;-webkit-mask-image:none;mask-image:none}' +
-      '.ph{opacity:1}' +
+      '.ph{inset:-6%;filter:none}' +
       // Heavier through the middle than the hub's tile: the drivers sit there,
       // and a bright partly cloudy sky put white clouds behind white text.
       '.wash{background:linear-gradient(to bottom,rgba(0,0,0,.58),rgba(0,0,0,.34) 45%,rgba(0,0,0,.72))}' +

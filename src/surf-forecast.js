@@ -178,22 +178,27 @@
     )
   }
 
-  /** The light card shows the sea as a soft band under the header; the dark card is the hub's photo tile. */
+  /** The light card is frosted glass over the sea; the dark card is the hub's photo tile. */
   function sceneStyles() {
     return (
       '.card,.badge{position:relative;overflow:hidden;isolation:isolate}' +
-      '.scn{position:absolute;left:0;right:0;top:0;height:170px;z-index:-1;pointer-events:none;overflow:hidden;' +
-      '-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent);' +
-      'mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent)}' +
-      '.badge .scn{height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}' +
+      // Light = frosted glass (founder, 2026-11-03: the faded photo band read
+      // poorly; "a blur effect or glass effect"): the whole photo, blurred,
+      // under a translucent white pane, so the dark text keeps a light ground.
+      '.scn{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}' +
       // Inset past the edges so the roll never shows one.
-      '.ph{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:.24;' +
+      '.ph{position:absolute;inset:-12%;background-size:cover;background-position:center;filter:blur(18px) saturate(1.2);' +
       'animation:goh-bob 4s ease-in-out infinite alternate;will-change:transform}' +
       '@keyframes goh-bob{from{transform:translate3d(0,var(--bob),0) rotate(var(--roll))}' +
       'to{transform:translate3d(0,calc(var(--bob) * -1),0) rotate(calc(var(--roll) * -1))}}' +
-      '.wash{position:absolute;inset:0}' +
-      // The light card's day cells back onto the sea band, so they get a pane.
-      '.day{background:rgba(255,255,255,.72)}' +
+      '.wash{position:absolute;inset:0;background:rgba(255,255,255,.68)}' +
+      // The light sheets' pale greys (#94a3b8) were picked for white; on glass
+      // over a storm or a canyon they wash out, so secondary text darkens a step.
+      '.foot,.credit,.date,.note,.legend,.mdetail,.out,.nws-credit,.day-l,.big small,.wave small,' +
+      '.b-wave small,.b-val small,.fc-temp small,.when small,.quiet-note{color:#475569;opacity:1}' +
+      '.ttl,.lead-label,.row dt,.fc-sky,.dow,.meta,.facts,.away,.detail,.band-l,.msg{color:#334155}' +
+      // The light card's day cells sit on the glass as slightly clearer panes.
+      '.day{background:rgba(255,255,255,.55);border-color:rgba(255,255,255,.8)}' +
       '.fx{display:none;position:absolute;inset:0}' +
       '.sheen{position:absolute;left:-10%;right:-10%;height:9%;transform-origin:50% 0;opacity:0;' +
       'background:linear-gradient(to bottom,transparent,rgba(255,255,255,var(--sheen)) 45%,transparent);' +
@@ -208,8 +213,7 @@
   function darkSceneRules() {
     return (
       '.card,.badge{background:#0f172a;border-color:rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.45)}' +
-      '.scn{bottom:0;height:auto;-webkit-mask-image:none;mask-image:none}' +
-      '.ph{opacity:1}' +
+      '.ph{inset:-6%;filter:none}' +
       '.wash{background:linear-gradient(to bottom,rgba(0,0,0,.55),rgba(0,0,0,.28) 45%,rgba(0,0,0,.65))}' +
       '.badge .wash{background:rgba(0,0,0,.5)}' +
       '.fx{display:block}' +
