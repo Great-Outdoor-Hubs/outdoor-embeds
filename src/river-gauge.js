@@ -39,6 +39,16 @@
  *     so its failure is swallowed and the card renders without it.
  * ⛔ Do NOT fetch `iv` with `period=P7D` to get both from one call: that is
  *     ~2,000 points and 161KB on a normal gauge, on someone else's page.
+ *
+ * ⛔ A THIRD call, also optional: `/api/river-flood/:gauge` on our own hub, for
+ * the National Weather Service flood status (October 2026). NWS categories live
+ * in our nwps_gauges table, matched to USGS gauges with a datum check, so this
+ * one has to be served. The feed sends finished sentences built by
+ * packages/ui/src/lib/water-status.ts (the same helpers NwsGaugeNotice renders
+ * on river pages); this file does no flood logic and must not start. Its
+ * failure, or `nws: null`, renders the card exactly as before: no NWS line is
+ * never "no flood risk", so nothing is printed in its place. ⛔ The card never
+ * waits for it: it paints on the USGS answer and repaints when NWS arrives.
  */
 (function () {
   'use strict'
@@ -52,7 +62,31 @@
       return window.location.origin
     }
   })()
-  var DEFAULT_ACCENT = '#0e7490' // river teal
+  var DEFAULT_ACCENT = '#0f766e'
+
+  /**
+   * Where the flood feed lives. The script's own origin when that is one of our
+   * hubs (or a local preview); otherwise the hub `data-href` points at, which is
+   * how a copy served from the open-source mirror on a CDN still finds it. Null
+   * when neither is ours: no flood line, and no doomed request.
+   */
+  function isOurHost(host) {
+    return /(^|\.)[a-z]+hubs\.com$/.test(host) || host === 'localhost' || host === '127.0.0.1'
+  }
+  function floodOrigin(href) {
+    try {
+      if (isOurHost(new URL(ORIGIN).hostname)) return ORIGIN
+    } catch (e) {
+      /* fall through to the link */
+    }
+    try {
+      var u = new URL(href)
+      if (/(^|\.)[a-z]+hubs\.com$/.test(u.hostname)) return u.origin
+    } catch (e) {
+      /* no usable link */
+    }
+    return null
+  }
 
   var IV = 'https://waterservices.usgs.gov/nwis/iv/'
   var DV = 'https://waterservices.usgs.gov/nwis/dv/'
@@ -168,7 +202,7 @@
       var parts = readingParts(code, v)
       if (!parts) continue
       seen[code] = true
-      out.readings.push({ code: code, label: LABELS[code], parts: parts })
+      out.readings.push({ code: code, label: LABELS[code], parts: parts, value: v })
       if (!out.stationName) {
         try {
           out.stationName = series[i].sourceInfo.siteName || null
@@ -258,7 +292,7 @@
    */
   function darkRules(accent) {
     return (
-      '.card,.msg,.badge,.msg-sm{background:#111827;border-color:#273449}' +
+      '.card,.msg,.badge,.msg-sm{background:#18181b;border-color:#323238}' +
       // ⛔ `.badge` too, not just `.card`. The compact variant's name and lead
       // number carry no colour of their own — they inherit from `.badge`, which
       // is `#0f172a`. Overriding only `.card` left them dark-on-dark, i.e.
@@ -268,7 +302,7 @@
       '.ttl,.lead-label,.row dt{color:#94a3b8}' +
       '.name,.big,.row dd{color:#f1f5f9}' +
       '.big small,.b-val small,.foot{color:#7c8ca4}' +
-      '.rows{border-top-color:#273449}' +
+      '.rows{border-top-color:#323238}' +
       '.b-dot{color:#475569}' +
       // Flat fallback first, lightened brand second — `color-mix` only reached
       // Baseline in 2023 and this runs on other people's sites.
@@ -278,8 +312,167 @@
       // outranks — so the trend line lightens with everything else rather than
       // sinking into the dark card.
       '.spark polyline{stroke:#5eead4}' +
-      '.spark polyline{stroke:color-mix(in srgb,' + accent + ',#ffffff 55%)}'
+      '.spark polyline{stroke:color-mix(in srgb,' + accent + ',#ffffff 55%)}' +
+      // NWS category colours: the light values fall to 2.5-3:1 on a dark card,
+      // so text switches to each category's dark value (water-status.ts).
+      '.nws-chip,.b-flood{color:var(--nws-d)}' +
+      '.nws{border-color:color-mix(in srgb,var(--nws-d) 40%,transparent);' +
+      'background:color-mix(in srgb,var(--nws-d) 10%,transparent)}' +
+      '.nws p,.nws-calm{color:#cbd5e1}' +
+      '.nws-src,.nws-credit{color:#94a3b8}' +
+      darkSceneRules()
     )
+  }
+
+  // ---- the river behind the card -------------------------------------------
+
+  /**
+   * Which river photograph the reading shows: under the middle half of this
+   * gauge's past readings for today, in it, or over it. ⚠️ The embed's copy of
+   * `flowStateFor` (packages/site-shell/src/lib/right-now-cards.ts), on the
+   * same three photos the hub's "Right now" river card draws. An NWS flood
+   * category is always high. No normal range (or no discharge reading) means
+   * no photo: a river is never pictured low or high on a guess.
+   */
+  function flowState(cfs, normal, nws) {
+    var cat = nws && nws.category
+    if (cat === 'minor' || cat === 'moderate' || cat === 'major') return 'high'
+    if (!normal || typeof cfs !== 'number' || !isFinite(cfs)) return null
+    if (cfs > normal.p75) return 'high'
+    if (cfs < normal.p25) return 'low'
+    return 'normal'
+  }
+
+  /** Where the water is in each photo (fraction of the height), from RightNowConditionCards' RIVER_WATER. */
+  var WATER = { low: [52, 95], normal: [55, 82], high: [50, 92] }
+
+  function noise(i, salt) {
+    var x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453
+    return x - Math.floor(x)
+  }
+
+  /** The current: a strip of soft streaks that wraps sideways. Port of RightNowPhotoCard's streakTile. */
+  function streakTile(size, height, count, salt) {
+    var body = ''
+    for (var i = 0; i < count; i++) {
+      var x = noise(i, salt) * size
+      var y = (noise(i, salt + 1) * height).toFixed(1)
+      var w = (30 + noise(i, salt + 2) * 60).toFixed(1)
+      for (var k = 0; k < 2; k++) {
+        body += '<rect x="' + (x - k * size).toFixed(1) + '" y="' + y + '" width="' + w + '" height="1.2" rx="0.6" fill="url(#g)"/>'
+      }
+    }
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + height + '"><defs><linearGradient id="g">' +
+      '<stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.5" stop-color="#fff" stop-opacity="0.8"/>' +
+      '<stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>' + body + '</svg>'
+    return "url('data:image/svg+xml," + encodeURIComponent(svg) + "')"
+  }
+  var CURRENT = streakTile(360, 90, 9, 503)
+
+  /**
+   * The river photo with the hub card's current on it: streaks slide across
+   * the water, faster the further above normal it runs, fainter in a trickle.
+   * Decorative, so hidden from assistive tech.
+   */
+  function sceneHtml(state, ratio, withFx) {
+    if (!state) return ''
+    var band = WATER[state]
+    var r = Math.min(4, Math.max(0.15, ratio || 1))
+    var seconds = Math.min(6, Math.max(0.7, 3 / Math.pow(r, 0.7)))
+    var alpha = state === 'high' ? 0.5 : state === 'normal' ? 0.35 : 0.22
+    var fx = ''
+    if (withFx) {
+      var layers = [[1, 1], [0.6, 0.7]]
+        .map(function (l) {
+          var size = 360 * l[1]
+          return '<div class="slide" style="background-image:' + CURRENT + ';background-size:' + size + 'px ' + (90 * l[1]) +
+            'px;--t:' + size + 'px;animation-duration:' + (seconds / l[0]).toFixed(2) + 's;opacity:' + (alpha * l[1]).toFixed(2) + '"></div>'
+        })
+        .join('')
+      fx = '<div class="fx"><div class="water" style="top:' + band[0] + '%;height:' + (band[1] - band[0]) + '%">' + layers + '</div></div>'
+    }
+    return (
+      '<div class="scn" aria-hidden="true">' +
+        '<div class="ph" style="background-image:url(\'' + ORIGIN + '/embed/img/river-' + state + '.webp\')"></div>' +
+        '<div class="wash"></div>' + fx +
+      '</div>'
+    )
+  }
+
+  /** The light card shows the river as a soft band under the header; the dark card is the hub's photo tile. */
+  function sceneStyles() {
+    return (
+      '.card,.badge{position:relative;overflow:hidden;isolation:isolate}' +
+      '.scn{position:absolute;left:0;right:0;top:0;height:170px;z-index:-1;pointer-events:none;overflow:hidden;' +
+      '-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent);' +
+      'mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent)}' +
+      '.badge .scn{height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}' +
+      '.ph{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:.24;' +
+      'animation:goh-drift 48s ease-in-out infinite alternate;will-change:transform}' +
+      '@keyframes goh-drift{from{transform:scale(1.02) translate3d(-1.5%,0,0)}to{transform:scale(1.02) translate3d(1.5%,0,0)}}' +
+      '.wash{position:absolute;inset:0}' +
+      '.fx{display:none;position:absolute;inset:0}' +
+      '.water{position:absolute;left:0;right:0;overflow:hidden;' +
+      '-webkit-mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent);' +
+      'mask-image:linear-gradient(transparent,#000 20%,#000 80%,transparent)}' +
+      '.slide{position:absolute;top:0;bottom:0;left:calc(var(--t) * -1);right:0;background-repeat:repeat;' +
+      'animation:goh-slide 2s linear infinite;will-change:transform}' +
+      '@keyframes goh-slide{from{transform:translate3d(0,0,0)}to{transform:translate3d(var(--t),0,0)}}' +
+      // The normal-range bar under the lead: today's middle half, the median, the reading.
+      '.band{position:relative;height:6px;border-radius:999px;background:#e2e8f0;margin-top:12px}' +
+      '.band-n{position:absolute;top:0;bottom:0;border-radius:999px;background:#7dd3fc}' +
+      '.band-m{position:absolute;top:-2px;bottom:-2px;width:2px;background:#64748b}' +
+      '.band-v{position:absolute;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:999px;' +
+      'background:#0ea5e9;border:2px solid #fff;box-shadow:0 0 0 1px rgba(15,23,42,.15)}' +
+      '.band-l{margin-top:6px;font-size:11px;color:#64748b;font-variant-numeric:tabular-nums}' +
+      ':host([data-goh-off]) .scn *{animation-play-state:paused}'
+    )
+  }
+
+  /** Photo rules for the dark card, appended inside `darkRules` so `auto` follows the OS with it. */
+  function darkSceneRules() {
+    return (
+      '.card,.badge{background:#0f172a;border-color:rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.45)}' +
+      '.scn{bottom:0;height:auto;-webkit-mask-image:none;mask-image:none}' +
+      '.ph{opacity:1}' +
+      '.wash{background:linear-gradient(to bottom,rgba(0,0,0,.58),rgba(0,0,0,.3) 45%,rgba(0,0,0,.7))}' +
+      '.badge .wash{background:rgba(0,0,0,.5)}' +
+      '.fx{display:block}' +
+      '.ttl,.lead-label,.row dt{color:rgba(255,255,255,.8)}' +
+      '.name,.big,.row dd,.b-name,.b-val{color:#fff}' +
+      '.big small,.b-val small,.foot,.band-l{color:rgba(255,255,255,.72)}' +
+      '.rows{border-top-color:rgba(255,255,255,.18)}' +
+      '.b-dot{color:rgba(255,255,255,.5)}' +
+      '.band{background:rgba(255,255,255,.2)}.band-n{background:rgba(125,211,252,.55)}.band-m{background:rgba(255,255,255,.7)}' +
+      '.nws{background:rgba(0,0,0,.4)}' +
+      '.nws p,.nws-calm{color:rgba(255,255,255,.85)}.nws-src,.nws-credit{color:rgba(255,255,255,.65)}'
+    )
+  }
+
+  /** Today's normal as a bar: where the reading sits against the middle half of past readings. */
+  function bandHtml(cfs, normal) {
+    if (!normal || typeof cfs !== 'number') return ''
+    var max = Math.max(cfs, normal.p75) * 1.25
+    var x = function (v) { return Math.min(100, (v / max) * 100).toFixed(1) + '%' }
+    var fmt = function (n) { return n >= 100 ? withThousands(Math.round(n)) : String(Math.round(n * 10) / 10) }
+    return (
+      '<div class="band" role="img" aria-label="' + esc(fmt(cfs) + ' cfs; normal for today is ' + fmt(normal.p25) + ' to ' + fmt(normal.p75)) + '">' +
+        '<span class="band-n" style="left:' + x(normal.p25) + ';width:calc(' + x(normal.p75) + ' - ' + x(normal.p25) + ')"></span>' +
+        '<span class="band-m" style="left:' + x(normal.p50) + '"></span>' +
+        '<span class="band-v" style="left:' + x(cfs) + '"></span>' +
+      '</div>' +
+      '<div class="band-l">Normal for today: ' + esc(fmt(normal.p25)) + ' to ' + esc(fmt(normal.p75)) + ' cfs</div>'
+    )
+  }
+
+  /** Pause the motion while the card is off screen. */
+  function watchVisibility(host) {
+    if (typeof IntersectionObserver !== 'function') return
+    new IntersectionObserver(function (entries) {
+      var e = entries[entries.length - 1]
+      if (e.isIntersecting) host.removeAttribute('data-goh-off')
+      else host.setAttribute('data-goh-off', '')
+    }).observe(host)
   }
 
   /**
@@ -292,10 +485,11 @@
    * for every visitor running dark mode. Only the partner knows which theirs is.
    */
   function styles(accent, theme) {
-    var light = lightStyles(accent)
-    if (theme === 'dark') return light + darkRules(accent)
-    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}'
-    return light
+    var light = lightStyles(accent) + sceneStyles()
+    var still = '@media (prefers-reduced-motion:reduce){.scn *{animation:none!important}.fx{display:none!important}}'
+    if (theme === 'dark') return light + darkRules(accent) + still
+    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}' + still
+    return light + still
   }
 
   function lightStyles(accent) {
@@ -340,12 +534,76 @@
       // lighten it — an inline colour wins over the override and would leave
       // the one link that still matters unreadable on the dark card.
       '.lnk{color:' + accent + ';font-weight:600;text-decoration:none}' +
-      '.lnk:hover{text-decoration:underline}'
+      '.lnk:hover{text-decoration:underline}' +
+      // National Weather Service flood block. The category colour arrives as
+      // --nws / --nws-d on the element; the label always rides beside it, so
+      // colour is never the only channel.
+      '.nws{margin-top:12px;border:1px solid #fed7aa;border-radius:12px;padding:10px 12px;' +
+      'border-color:color-mix(in srgb,var(--nws) 40%,transparent);' +
+      'background:color-mix(in srgb,var(--nws) 7%,transparent)}' +
+      '.nws-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}' +
+      '.nws-chip{font-size:13px;font-weight:700;color:var(--nws)}' +
+      '.nws-src{font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#64748b}' +
+      '.nws p{margin:5px 0 0;font-size:12.5px;line-height:1.4;color:#334155}' +
+      '.nws-calm{margin:10px 0 0;font-size:12px;line-height:1.45;color:#64748b}' +
+      '.nws-calm b{font-weight:600}' +
+      '.nws-credit{margin:8px 0 0;font-size:10.5px;color:#94a3b8}' +
+      '.b-flood{font-size:12px;font-weight:700;color:var(--nws)}'
     )
   }
 
-  function cardHtml(cur, daily, cfg, brand, link, accent) {
+  /** The NWS colour pair as inline custom properties, validated as hex. */
+  function nwsVars(n) {
+    var hex = /^#[0-9a-f]{3,8}$/i
+    var c = hex.test(n.color || '') ? n.color : '#9a3412'
+    var d = hex.test(n.colorDark || '') ? n.colorDark : '#fb923c'
+    return ' style="--nws:' + c + ';--nws-d:' + d + '"'
+  }
+
+  /**
+   * The National Weather Service block for the card. Loud while NWS reports
+   * action stage or worse; otherwise a quiet note under the readings. Every
+   * line is NWS's own, labelled as such.
+   */
+  function nwsHtml(n) {
+    if (!n) return { top: '', bottom: '' }
+    if (n.category && n.label) {
+      return {
+        top:
+          '<div class="nws"' + nwsVars(n) + ' role="status">' +
+            '<div class="nws-head"><span class="nws-chip">⚠ ' + esc(n.label) + '</span>' +
+            '<span class="nws-src">' + esc(n.source) + '</span></div>' +
+            (n.stageLine ? '<p>' + esc(n.stageLine) + '</p>' : '') +
+            (n.impact ? '<p>' + esc(n.impact) + '</p>' : '') +
+            (n.forecast ? '<p>' + esc(n.forecast) + '</p>' : '') +
+          '</div>',
+        bottom: '<p class="nws-credit">' + esc(n.attribution) + '</p>',
+      }
+    }
+    var lines = [n.belowFloodStage ? 'Below flood stage.' : '', n.stageLine || '', n.forecast || '']
+      .filter(function (x) { return x })
+      .map(esc)
+      .join(' ')
+    if (!lines) return { top: '', bottom: '' }
+    return {
+      top: '',
+      bottom:
+        '<p class="nws-calm"><b>' + esc(n.source) + ':</b> ' + lines + '</p>' +
+        '<p class="nws-credit">' + esc(n.attribution) + '</p>',
+    }
+  }
+
+  /** The discharge reading, when the gauge reports one: what the photo and the normal bar compare. */
+  function dischargeOf(cur) {
+    for (var i = 0; i < cur.readings.length; i++) if (cur.readings[i].code === DISCHARGE) return cur.readings[i].value
+    return null
+  }
+
+  function cardHtml(cur, daily, cfg, brand, link, accent, nws, normal) {
     var lead = cur.readings[0]
+    var cfs = dischargeOf(cur)
+    var state = flowState(cfs, normal, nws)
+    var flood = nwsHtml(nws)
     var rest = cur.readings.slice(1)
     var rows = rest
       .map(function (r) {
@@ -358,10 +616,12 @@
 
     return (
       '<div class="card">' +
+        sceneHtml(state, normal && cfs != null ? cfs / normal.p50 : 1, true) +
         '<div class="head">' +
           '<p class="ttl">Flowing now</p>' +
           (cfg.name ? '<span class="name">' + esc(cfg.name) + '</span>' : '') +
         '</div>' +
+        flood.top +
         '<div class="lead">' +
           '<div>' +
             '<div class="big">' + esc(lead.parts.value) + '<small>' + esc(lead.parts.unit) + '</small></div>' +
@@ -369,7 +629,9 @@
           '</div>' +
           (daily ? sparkline(daily, accent) : '') +
         '</div>' +
+        bandHtml(cfs, normal) +
         (rows ? '<dl class="rows">' + rows + '</dl>' : '') +
+        flood.bottom +
         '<div class="foot">' +
           '<span>USGS' + (cfg.site ? ' ' + esc(cfg.site) : '') + ' · check conditions before you go.</span>' +
           '<a href="' + esc(link) + '" target="_blank" rel="noopener">Full river page at ' + esc(brand) + ' →</a>' +
@@ -378,12 +640,20 @@
     )
   }
 
-  function badgeHtml(cur, cfg, brand, link) {
+  function badgeHtml(cur, cfg, brand, link, nws, normal) {
     var lead = cur.readings[0]
+    var state = flowState(dischargeOf(cur), normal, nws)
+    // Only a flood category earns room on the one-line badge; a calm NWS note
+    // does not, and its absence says nothing either way.
+    var flood = nws && nws.category && nws.label
+      ? '<span class="b-flood"' + nwsVars(nws) + ' title="' + esc(nws.source) + '">⚠ ' + esc(nws.label) + '</span>'
+      : ''
     return (
       '<div class="badge">' +
+        sceneHtml(state, 1, false) +
         (cfg.name ? '<span class="b-name">' + esc(cfg.name) + '</span>' : '') +
         '<span class="b-val">' + esc(lead.parts.value) + ' <small>' + esc(lead.parts.unit) + '</small></span>' +
+        flood +
         '<span class="b-dot">·</span>' +
         '<a class="b-link" href="' + esc(link) + '" target="_blank" rel="noopener">' + esc(brand) + ' →</a>' +
       '</div>'
@@ -396,6 +666,7 @@
     var brand = cfg.brand || brandFromOrigin()
     var link = cfg.href || ORIGIN
     var isBadge = cfg.variant === 'now'
+    watchVisibility(host)
 
     function paint(inner) {
       root.innerHTML = '<style>' + styles(accent, cfg.theme) + '</style>' + inner
@@ -435,15 +706,33 @@
           return null
         })
 
+    // Optional, like the sparkline, and NEVER awaited by the card: the card
+    // paints the moment USGS answers, and the NWS block is added when (if) it
+    // arrives. Any failure, or no NWS point, leaves the card as it was.
+    var feed = floodOrigin(link)
+    var floodP = !feed
+      ? Promise.resolve(null)
+      : getJson(feed + '/api/river-flood/' + encodeURIComponent(cfg.site)).then(
+          // `normal` (today's percentiles) rides the same call: it picks the photo.
+          function (j) { return j && (j.nws || j.normal) ? { nws: j.nws || null, normal: j.normal || null } : null },
+          function () { return null }
+        )
+
     Promise.all([currentP, dailyP])
       .then(function (both) {
         var cur = parseCurrent(both[0])
         if (!cur.readings.length) throw new Error('empty')
-        paint(
-          isBadge
-            ? badgeHtml(cur, cfg, brand, link)
-            : cardHtml(cur, both[1], cfg, brand, link, accent)
-        )
+        var draw = function (extra) {
+          var nws = extra && extra.nws
+          var normal = extra && extra.normal
+          paint(
+            isBadge
+              ? badgeHtml(cur, cfg, brand, link, nws, normal)
+              : cardHtml(cur, both[1], cfg, brand, link, accent, nws, normal)
+          )
+        }
+        draw(null)
+        floodP.then(function (extra) { if (extra) draw(extra) })
       })
       .catch(fail)
   }
