@@ -62,6 +62,16 @@
       return window.location.origin
     }
   })()
+  // A snippet pasted before a hub's domain changed still loads this script from
+  // the FORMER domain (the browser follows the 301 for the script itself), so
+  // ORIGIN names the old host. The data fetch below is cross-origin, and the
+  // 301 answering it carries no CORS headers, so it would fail. Talk to the
+  // current domain directly. Mirrors FORMER_HUB_DOMAINS (supabase/_shared).
+  var FORMER_ORIGINS = {
+    'https://adventuretourhubs.com': 'https://adventurehubs.com', // until 2026-10-03
+    'https://www.adventuretourhubs.com': 'https://adventurehubs.com',
+  }
+  ORIGIN = FORMER_ORIGINS[ORIGIN] || ORIGIN
   var DEFAULT_ACCENT = '#0f766e'
 
   // Verdict palette. Deliberately semantic and fixed rather than brand-derived:
@@ -179,6 +189,230 @@
     return h12 + ':' + (mins < 10 ? '0' : '') + mins + suffix
   }
 
+  // ---- the sky behind the card ---------------------------------------------
+
+  /**
+   * WMO code → which sky photograph to draw.
+   *
+   * ⚠️ The embed's copy of the `kind` half of `weatherCodeVisual`
+   * (packages/site-shell/src/lib/weather-codes.ts), the same buckets the hub's
+   * sky panel uses, so a partner's card and our page photograph one day alike.
+   * `null` (no code) draws no photo at all: a sky the feed did not report is
+   * never pictured.
+   */
+  function skyKind(code) {
+    if (code == null || !isFinite(code)) return null
+    if (code === 0) return 'sun'
+    if (code <= 2) return 'partly'
+    if (code === 3) return 'cloud'
+    if (code <= 48) return 'fog'
+    if (code <= 57) return 'drizzle'
+    if (code <= 67) return 'rain'
+    if (code <= 77) return 'snow'
+    if (code <= 82) return 'rain'
+    if (code <= 86) return 'snow'
+    if (code >= 95) return 'storm'
+    return 'partly'
+  }
+
+  /**
+   * Today's sky, from the forecast row whose date IS today. Same rule as
+   * `dayName`: row 0 can be yesterday after a missed sync, and a card showing
+   * yesterday's storm behind today's score is the photo lying. No row for today
+   * means no photo.
+   */
+  function todayKind(data) {
+    var days = (data && data.forecast && data.forecast.daily) || []
+    for (var i = 0; i < days.length; i++) {
+      if (dayName(days[i].date) === 'Today') return skyKind(days[i].code)
+    }
+    return null
+  }
+
+  /** Deterministic 0..1 noise, so a repaint draws the same rain (SkyWeatherFx's). */
+  function noise(i, salt) {
+    var x = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453
+    return x - Math.floor(x)
+  }
+
+  function tile(svg) {
+    return "url('data:image/svg+xml," + encodeURIComponent(svg) + "')"
+  }
+
+  /** A square of rain streaks that wraps top to bottom. Port of SkyWeatherFx's rainTile. */
+  function rainTile(size, count, len, alpha, salt) {
+    var body = ''
+    for (var i = 0; i < count; i++) {
+      var x = (noise(i, salt) * size).toFixed(1)
+      var y = noise(i, salt + 1) * size
+      var h = (len[0] + noise(i, salt + 2) * (len[1] - len[0])).toFixed(1)
+      var o = (alpha * (0.55 + noise(i, salt + 3) * 0.45)).toFixed(2)
+      for (var k = 0; k < 2; k++) {
+        body += '<rect x="' + x + '" y="' + (y - k * size).toFixed(1) + '" width="1.3" height="' + h +
+          '" rx="0.65" fill="url(#g)" opacity="' + o + '"/>'
+      }
+    }
+    return tile(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '"><defs>' +
+      '<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/>' +
+      '<stop offset="1" stop-color="#e6f0ff"/></linearGradient></defs>' + body + '</svg>'
+    )
+  }
+
+  /** A square of snowflakes that wraps. Port of SkyWeatherFx's snowTile. */
+  function snowTile(size, count, r, alpha, salt) {
+    var body = ''
+    for (var i = 0; i < count; i++) {
+      var x = (noise(i, salt) * size).toFixed(1)
+      var y = noise(i, salt + 1) * size
+      var rad = (r[0] + noise(i, salt + 2) * (r[1] - r[0])).toFixed(2)
+      var o = (alpha * (0.6 + noise(i, salt + 3) * 0.4)).toFixed(2)
+      for (var k = -1; k < 2; k++) {
+        body += '<circle cx="' + x + '" cy="' + (y + k * size).toFixed(1) + '" r="' + rad +
+          '" fill="#fff" opacity="' + o + '"/>'
+      }
+    }
+    return tile('<svg xmlns="http://www.w3.org/2000/svg" width="' + size + '" height="' + size + '">' + body + '</svg>')
+  }
+
+  /** One falling layer: the tile repeats and the layer drops one tile per loop. */
+  function sheet(t, size, seconds) {
+    return '<div class="sheet" style="top:-' + size + 'px;background-image:' + t +
+      ';background-size:' + size + 'px ' + size + 'px;--t:' + size + 'px;animation-duration:' + seconds + 's"></div>'
+  }
+
+  // The same three-depth sheets the sky panel runs (SkyWeatherFx RAIN/DRIZZLE/SNOW).
+  var RAIN = [[180, 26, [8, 14], 0.22, 11, 0.95], [220, 20, [14, 22], 0.32, 23, 0.62], [260, 12, [22, 34], 0.42, 37, 0.42]]
+  var DRIZZLE = [[200, 18, [5, 9], 0.3, 41, 1.6], [240, 12, [8, 13], 0.45, 53, 1.1]]
+  var SNOW = [[200, 26, [0.7, 1.3], 0.55, 61, 9], [240, 18, [1.2, 2], 0.75, 73, 6], [300, 10, [2, 3.2], 0.9, 87, 4.2]]
+
+  function sheets(spec, draw) {
+    return spec
+      .map(function (s) { return sheet(draw(s[0], s[1], s[2], s[3], s[4]), s[0], s[5]) })
+      .join('')
+  }
+
+  /**
+   * The weather moving over the photo, after the hub's SkyWeatherFx: the sun's
+   * glow and slow rays, slanted rain in three depths, a storm's flicker, drifting
+   * snow, rolling fog. Transform and opacity only; drawn on the dark (photo)
+   * card, hidden on the light one, still under reduced motion.
+   */
+  function fxHtml(kind) {
+    var inner = ''
+    if (kind === 'sun') inner = '<div class="glow"></div><div class="rays-pin"><div class="rays"></div><div class="rays rays-b"></div></div>'
+    else if (kind === 'partly') inner = '<div class="glow glow-soft"></div>'
+    else if (kind === 'fog') inner = '<div class="haze" style="top:18%"></div><div class="haze haze-b" style="top:55%"></div>'
+    else if (kind === 'drizzle') inner = '<div class="slant">' + sheets(DRIZZLE, rainTile) + '</div>'
+    else if (kind === 'rain') inner = '<div class="slant">' + sheets(RAIN, rainTile) + '</div>'
+    else if (kind === 'storm') inner = '<div class="slant">' + sheets(RAIN, rainTile) + '</div><div class="flash"></div>'
+    else if (kind === 'snow') inner = '<div class="sway">' + sheets(SNOW, snowTile) + '</div>'
+    return inner ? '<div class="fx">' + inner + '</div>' : ''
+  }
+
+  /**
+   * The photographed sky behind a card: photo, wash, motion. Decorative, so
+   * hidden from assistive tech. Served from the hub that served this script
+   * (`/embed/img/`, copied by build-embed-widget.mjs), so it works wherever the
+   * script does; a photo that fails to load leaves the plain card under it.
+   */
+  function sceneHtml(kind, withFx) {
+    if (!kind) return ''
+    return (
+      '<div class="scn" aria-hidden="true">' +
+        '<div class="ph" style="background-image:url(\'' + ORIGIN + '/embed/img/sky-' + kind + '.webp\')"></div>' +
+        '<div class="wash"></div>' +
+        (withFx ? fxHtml(kind) : '') +
+      '</div>'
+    )
+  }
+
+  /**
+   * The photo's own CSS. The light card shows the sky as a soft band fading
+   * into white under the header; the dark card is the hub's photo tile (full
+   * photo, dark wash top and bottom, the weather moving). See `darkRules`.
+   */
+  function sceneStyles() {
+    return (
+      '.card,.badge{position:relative;overflow:hidden;isolation:isolate}' +
+      '.scn{position:absolute;left:0;right:0;top:0;height:170px;z-index:-1;pointer-events:none;overflow:hidden;' +
+      '-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent);' +
+      'mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent)}' +
+      '.badge .scn{height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}' +
+      // Inset past the edges so the drift never shows one.
+      '.ph{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:.24;' +
+      'animation:goh-drift 48s ease-in-out infinite alternate;will-change:transform}' +
+      '.wash{position:absolute;inset:0}' +
+      '.fx{display:none;position:absolute;inset:0}' +
+      '@keyframes goh-drift{from{transform:scale(1.02) translate3d(-1.5%,0,0)}to{transform:scale(1.02) translate3d(1.5%,0,0)}}' +
+      '.glow{position:absolute;inset:0;animation:goh-breathe 7s ease-in-out infinite;background:radial-gradient(circle at 84% -6%,' +
+      'rgba(255,251,230,.9) 0,rgba(255,238,180,.5) 9%,rgba(255,220,140,.16) 26%,transparent 52%)}' +
+      '.glow-soft{background:radial-gradient(circle at 84% -6%,rgba(255,250,230,.6) 0,rgba(255,236,180,.22) 12%,transparent 40%)}' +
+      '@keyframes goh-breathe{0%,100%{opacity:.85}50%{opacity:1}}' +
+      '.rays-pin{position:absolute;left:84%;top:-6%;width:0;height:0}' +
+      '.rays{position:absolute;left:-460px;top:-460px;width:920px;height:920px;' +
+      '-webkit-mask-image:radial-gradient(circle,#000 2%,rgba(0,0,0,.4) 16%,transparent 42%);' +
+      'mask-image:radial-gradient(circle,#000 2%,rgba(0,0,0,.4) 16%,transparent 42%);' +
+      'background:repeating-conic-gradient(from 0deg,rgba(255,248,220,.16) 0deg,rgba(255,248,220,0) 3.5deg,' +
+      'rgba(255,248,220,0) 9deg,rgba(255,248,220,.16) 13deg);animation:goh-turn 150s linear infinite}' +
+      '.rays-b{background:repeating-conic-gradient(from 5deg,rgba(255,244,210,.1) 0deg,rgba(255,244,210,0) 5deg,' +
+      'rgba(255,244,210,0) 14deg,rgba(255,244,210,.1) 19deg);animation-duration:220s;animation-direction:reverse}' +
+      '@keyframes goh-turn{to{transform:rotate(360deg)}}' +
+      // The rain box is turned so the streaks fall slanted, and widened so the
+      // turn leaves no dry corner.
+      '.slant{position:absolute;left:-20%;right:-20%;top:-25%;bottom:-25%;transform:rotate(12deg)}' +
+      '.sway{position:absolute;top:0;bottom:0;left:-24px;right:-24px;animation:goh-sway 6s ease-in-out infinite alternate}' +
+      '.sheet{position:absolute;left:0;right:0;bottom:0;background-repeat:repeat;animation:goh-fall 1s linear infinite;will-change:transform}' +
+      '@keyframes goh-fall{from{transform:translate3d(0,0,0)}to{transform:translate3d(0,var(--t),0)}}' +
+      '@keyframes goh-sway{from{transform:translate3d(-12px,0,0)}to{transform:translate3d(12px,0,0)}}' +
+      '.flash{position:absolute;inset:0;background:#e1e8ff;opacity:0;animation:goh-bolt 7.5s linear infinite}' +
+      '@keyframes goh-bolt{0%,71%,74.5%,77%,100%{opacity:0}72%{opacity:.5}73%{opacity:.12}75.5%{opacity:.36}}' +
+      '.haze{position:absolute;left:-40%;width:180%;height:45%;' +
+      'background:radial-gradient(ellipse at center,rgba(255,255,255,.22),transparent 65%);' +
+      'animation:goh-roll 26s ease-in-out infinite alternate}' +
+      '.haze-b{animation-duration:34s;animation-direction:alternate-reverse}' +
+      '@keyframes goh-roll{from{transform:translate3d(-12%,0,0)}to{transform:translate3d(12%,0,0)}}' +
+      // Paused while the card is off screen (see `watchVisibility`).
+      ':host([data-goh-off]) .scn *{animation-play-state:paused}'
+    )
+  }
+
+  /** Photo rules for the dark card. Appended inside `darkRules`, so `auto` follows the OS with it. */
+  function darkSceneRules() {
+    return (
+      '.card,.badge{background:#0f172a;border-color:rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.45)}' +
+      '.scn{bottom:0;height:auto;-webkit-mask-image:none;mask-image:none}' +
+      '.ph{opacity:1}' +
+      // Heavier through the middle than the hub's tile: the drivers sit there,
+      // and a bright partly cloudy sky put white clouds behind white text.
+      '.wash{background:linear-gradient(to bottom,rgba(0,0,0,.58),rgba(0,0,0,.34) 45%,rgba(0,0,0,.72))}' +
+      '.badge .wash{background:rgba(0,0,0,.5)}' +
+      '.fx{display:block}' +
+      '.ttl,.lead-label,.row dt,.fc-sky{color:rgba(255,255,255,.8)}' +
+      '.name,.big,.row dd,.fc-day,.fc-temp,.b-name,.b-score{color:#fff}' +
+      '.big small,.day-l,.foot,.fc-temp small,.credit{color:rgba(255,255,255,.72)}' +
+      '.rows,.fc{border-top-color:rgba(255,255,255,.18)}' +
+      '.fc-row{border-bottom-color:rgba(255,255,255,.1)}' +
+      '.fc-pop{color:#bfdbfe}' +
+      '.b-dot{color:rgba(255,255,255,.5)}' +
+      '.pill,.b-pill{text-shadow:none}'
+    )
+  }
+
+  /**
+   * Pause the motion while the card is off screen, so a widget low on a
+   * partner's page costs nothing until it is seen. Older browsers without
+   * IntersectionObserver just keep animating.
+   */
+  function watchVisibility(host) {
+    if (typeof IntersectionObserver !== 'function') return
+    new IntersectionObserver(function (entries) {
+      var e = entries[entries.length - 1]
+      if (e.isIntersecting) host.removeAttribute('data-goh-off')
+      else host.setAttribute('data-goh-off', '')
+    }).observe(host)
+  }
+
   // ---- markup --------------------------------------------------------------
 
   /**
@@ -197,7 +431,7 @@
    */
   function darkRules(accent) {
     return (
-      '.card,.msg,.badge,.msg-sm{background:#111827;border-color:#273449}' +
+      '.card,.msg,.badge,.msg-sm{background:#18181b;border-color:#323238}' +
       // ⛔ `.badge` too, not just `.card`. The compact variant's name and lead
       // number carry no colour of their own — they inherit from `.badge`, which
       // is `#0f172a`. Overriding only `.card` left them dark-on-dark, i.e.
@@ -207,8 +441,8 @@
       '.ttl,.lead-label,.row dt,.fc-sky{color:#94a3b8}' +
       '.name,.big,.row dd,.fc-day,.fc-temp{color:#f1f5f9}' +
       '.big small,.day-l,.foot,.fc-temp small{color:#7c8ca4}' +
-      '.rows,.fc{border-top-color:#273449}' +
-      '.fc-row{border-bottom-color:#1e293b}' +
+      '.rows,.fc{border-top-color:#323238}' +
+      '.fc-row{border-bottom-color:#27272a}' +
       '.veto{background:#3f1d1d;color:#fca5a5}' +
       '.fc-pop{color:#60a5fa}' +
       '.b-dot{color:#475569}' +
@@ -218,7 +452,8 @@
       // people's sites, so the flat teal above it is the fallback a browser
       // that drops the second line still gets.
       '.foot a,.b-link,.lnk{color:#5eead4}' +
-      '.foot a,.b-link,.lnk{color:color-mix(in srgb,' + accent + ',#ffffff 55%)}'
+      '.foot a,.b-link,.lnk{color:color-mix(in srgb,' + accent + ',#ffffff 55%)}' +
+      darkSceneRules()
     )
   }
 
@@ -233,10 +468,12 @@
    * dark mode on. Only the partner knows which their page is.
    */
   function styles(accent, theme) {
-    var light = lightStyles(accent)
-    if (theme === 'dark') return light + darkRules(accent)
-    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}'
-    return light
+    var light = lightStyles(accent) + sceneStyles()
+    // Last, so it beats the dark card's `.fx{display:block}` too.
+    var still = '@media (prefers-reduced-motion:reduce){.scn *{animation:none!important}.fx{display:none!important}}'
+    if (theme === 'dark') return light + darkRules(accent) + still
+    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}' + still
+    return light + still
   }
 
   function lightStyles(accent) {
@@ -257,6 +494,7 @@
       '.big small{font-size:14px;font-weight:400;color:#94a3b8;margin-left:2px}' +
       '.pill{display:inline-block;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;line-height:1.3}' +
       '.lead-label{font-size:12px;color:#64748b;margin-top:5px}' +
+      '.credit{margin:10px 0 0;font-size:10.5px;line-height:1.4;opacity:.7}' +
       '.veto{margin-top:12px;border-radius:10px;background:#fee2e2;color:#991b1b;' +
       'padding:9px 12px;font-size:13px;font-weight:600}' +
       '.rows{margin:12px 0 0;padding:12px 0 0;border-top:1px solid #eef2f6;display:grid;gap:6px}' +
@@ -347,6 +585,7 @@
 
     return (
       '<div class="card">' +
+        sceneHtml(todayKind(data), true) +
         '<div class="head">' +
           '<p class="ttl">Conditions today</p>' +
           (name ? '<span class="name">' + esc(name) + '</span>' : '') +
@@ -361,6 +600,9 @@
         (data.vetoReason ? '<div class="veto">' + esc(data.vetoReason) + '</div>' : '') +
         (drivers ? '<dl class="rows">' + drivers + '</dl>' : '') +
         stripHtml(data.daily) +
+        ((data.credits || []).length
+          ? '<p class="credit">' + data.credits.map(esc).join(' ') + '</p>'
+          : '') +
         '<div class="foot">' +
           '<span>' + (updated ? 'Updated ' + esc(updated) + ' · ' : '') + 'check before you go.</span>' +
           '<a href="' + esc(link) + '" target="_blank" rel="noopener">Full forecast at ' + esc(brand) + ' →</a>' +
@@ -399,6 +641,7 @@
 
     return (
       '<div class="card">' +
+        sceneHtml(todayKind(data), true) +
         '<div class="head">' +
           '<p class="ttl">7 day forecast</p>' +
           (name ? '<span class="name">' + esc(name) + '</span>' : '') +
@@ -417,6 +660,8 @@
     var name = displayName(data, cfg)
     return (
       '<div class="badge">' +
+        // A one-line badge has no room for weather to fall through: photo only.
+        sceneHtml(todayKind(data), false) +
         (name ? '<span class="b-name">' + esc(name) + '</span>' : '') +
         '<span class="b-score">' + esc(String(data.score)) + '</span>' +
         '<span class="b-pill" style="background:' + v.bg + ';color:' + v.fg + '">' + esc(v.label) + '</span>' +
@@ -433,6 +678,7 @@
     var link = cfg.href || ORIGIN
     var isBadge = cfg.variant === 'now'
     var isForecast = cfg.variant === 'forecast'
+    watchVisibility(host)
 
     function paint(inner) {
       root.innerHTML = '<style>' + styles(accent, cfg.theme) + '</style>' + inner

@@ -43,7 +43,7 @@
       return window.location.origin
     }
   })()
-  var DEFAULT_ACCENT = '#0369a1' // surf blue
+  var DEFAULT_ACCENT = '#0f766e'
 
   // ---- pure helpers (ported from surf-math.ts) ----------------------------
 
@@ -125,6 +125,115 @@
     return { days: days, waterTempF: waterTempF, current: current }
   }
 
+  // ---- the sea behind the card ---------------------------------------------
+
+  /**
+   * Which sea photograph a wave height shows. ⚠️ The embed's copy of
+   * `seaStateFor` in packages/site-shell/src/lib/right-now-cards.ts, and the
+   * photos are the same files the hub's "Right now" sea card draws, so a
+   * partner's card and our page picture one sea alike.
+   */
+  function seaState(waveFt) {
+    if (waveFt < 1) return 'calm'
+    if (waveFt < 3) return 'small'
+    if (waveFt < 6) return 'moderate'
+    return 'rough'
+  }
+
+  /** How hard the view moves per sea (bob px, roll deg, sheen), from ConditionVisuals' SEA_SWELL. */
+  var SWELL = {
+    calm: { bob: 1.5, roll: 0.12, sheen: 0.1, horizon: 50 },
+    small: { bob: 3, roll: 0.3, sheen: 0.12, horizon: 50 },
+    moderate: { bob: 5, roll: 0.55, sheen: 0.14, horizon: 39 },
+    rough: { bob: 8, roll: 0.9, sheen: 0.16, horizon: 41 },
+  }
+
+  /**
+   * The sea photo with the hub's swell on it: the view bobs and rolls once per
+   * wave period, harder in a bigger sea, and crests of light roll in from the
+   * horizon half a period apart. Driven by the reading NOW (else today), and no
+   * photo at all without a wave height. Decorative, so hidden from assistive tech.
+   */
+  function sceneHtml(parsed, withFx) {
+    var now = parsed.current && parsed.current.waveFt != null ? parsed.current : parsed.days[0]
+    if (!now || now.waveFt == null || !isFinite(now.waveFt)) return ''
+    var state = seaState(now.waveFt)
+    var sw = SWELL[state]
+    var period = now.periodS != null && now.periodS >= 3 && now.periodS <= 25 ? now.periodS : 10
+    var sheens = ''
+    if (withFx) {
+      for (var i = 0; i < 3; i++) {
+        sheens +=
+          '<div class="sheen" style="top:' + sw.horizon + '%;--sheen:' + sw.sheen +
+          ';animation-duration:' + (period * 1.4).toFixed(1) + 's;animation-delay:-' + (i * period * 0.7).toFixed(1) + 's"></div>'
+      }
+    }
+    return (
+      '<div class="scn" aria-hidden="true">' +
+        '<div class="ph" style="background-image:url(\'' + ORIGIN + '/embed/img/sea-' + state + '.webp\');' +
+          '--bob:' + sw.bob + 'px;--roll:' + sw.roll + 'deg;animation-duration:' + (period / 2).toFixed(1) + 's"></div>' +
+        '<div class="wash"></div>' +
+        (sheens ? '<div class="fx">' + sheens + '</div>' : '') +
+      '</div>'
+    )
+  }
+
+  /** The light card shows the sea as a soft band under the header; the dark card is the hub's photo tile. */
+  function sceneStyles() {
+    return (
+      '.card,.badge{position:relative;overflow:hidden;isolation:isolate}' +
+      '.scn{position:absolute;left:0;right:0;top:0;height:170px;z-index:-1;pointer-events:none;overflow:hidden;' +
+      '-webkit-mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent);' +
+      'mask-image:linear-gradient(#000,rgba(0,0,0,.6) 45%,transparent)}' +
+      '.badge .scn{height:auto;bottom:0;-webkit-mask-image:none;mask-image:none}' +
+      // Inset past the edges so the roll never shows one.
+      '.ph{position:absolute;inset:-6%;background-size:cover;background-position:center;opacity:.24;' +
+      'animation:goh-bob 4s ease-in-out infinite alternate;will-change:transform}' +
+      '@keyframes goh-bob{from{transform:translate3d(0,var(--bob),0) rotate(var(--roll))}' +
+      'to{transform:translate3d(0,calc(var(--bob) * -1),0) rotate(calc(var(--roll) * -1))}}' +
+      '.wash{position:absolute;inset:0}' +
+      // The light card's day cells back onto the sea band, so they get a pane.
+      '.day{background:rgba(255,255,255,.72)}' +
+      '.fx{display:none;position:absolute;inset:0}' +
+      '.sheen{position:absolute;left:-10%;right:-10%;height:9%;transform-origin:50% 0;opacity:0;' +
+      'background:linear-gradient(to bottom,transparent,rgba(255,255,255,var(--sheen)) 45%,transparent);' +
+      'animation:goh-roll 10s cubic-bezier(.45,0,.7,1) infinite}' +
+      '@keyframes goh-roll{0%{transform:translate3d(0,0,0) scaleY(.25);opacity:0}20%{opacity:1}' +
+      '80%{opacity:.8}100%{transform:translate3d(0,520%,0) scaleY(1.8);opacity:0}}' +
+      ':host([data-goh-off]) .scn *{animation-play-state:paused}'
+    )
+  }
+
+  /** Photo rules for the dark card, appended inside `darkRules` so `auto` follows the OS with it. */
+  function darkSceneRules() {
+    return (
+      '.card,.badge{background:#0f172a;border-color:rgba(255,255,255,.14);text-shadow:0 1px 2px rgba(0,0,0,.45)}' +
+      '.scn{bottom:0;height:auto;-webkit-mask-image:none;mask-image:none}' +
+      '.ph{opacity:1}' +
+      '.wash{background:linear-gradient(to bottom,rgba(0,0,0,.55),rgba(0,0,0,.28) 45%,rgba(0,0,0,.65))}' +
+      '.badge .wash{background:rgba(0,0,0,.5)}' +
+      '.fx{display:block}' +
+      // The day cells become glass chips over the water, like the hub's.
+      '.day{background:rgba(0,0,0,.35);border-color:rgba(255,255,255,.15);' +
+      '-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}' +
+      '.ttl,.dow,.meta{color:rgba(255,255,255,.8)}' +
+      '.name,.wave,.b-temp,.b-name,.b-wave{color:#fff}' +
+      '.wave small,.b-wave small,.foot{color:rgba(255,255,255,.72)}' +
+      '.temp{background:rgba(0,0,0,.35);color:#fff;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}' +
+      '.b-dot{color:rgba(255,255,255,.5)}'
+    )
+  }
+
+  /** Pause the motion while the card is off screen. */
+  function watchVisibility(host) {
+    if (typeof IntersectionObserver !== 'function') return
+    new IntersectionObserver(function (entries) {
+      var e = entries[entries.length - 1]
+      if (e.isIntersecting) host.removeAttribute('data-goh-off')
+      else host.setAttribute('data-goh-off', '')
+    }).observe(host)
+  }
+
   // ---- DOM helpers ---------------------------------------------------------
 
   function esc(s) {
@@ -151,7 +260,7 @@
    */
   function darkRules(accent) {
     return (
-      '.card,.msg,.badge,.msg-sm{background:#111827;border-color:#273449}' +
+      '.card,.msg,.badge,.msg-sm{background:#18181b;border-color:#323238}' +
       // ⛔ `.badge` too, not just `.card`. The compact variant's name and lead
       // number carry no colour of their own — they inherit from `.badge`, which
       // is `#0f172a`. Overriding only `.card` left them dark-on-dark, i.e.
@@ -161,17 +270,18 @@
       '.ttl,.dow,.meta{color:#94a3b8}' +
       '.name,.wave,.b-temp{color:#f1f5f9}' +
       '.wave small,.b-wave small,.foot{color:#7c8ca4}' +
-      '.day{border-color:#243244;background:#151f31}' +
+      '.day{border-color:#323238;background:#202024}' +
       '.b-dot{color:#475569}' +
       // The water-temp chip is `accent` at 8% alpha on white; on a dark card
       // that reads as a smudge, so it becomes a lightened tint of the same hue.
-      '.temp{background:#1e3a3a;color:#5eead4}' +
-      '.temp{background:color-mix(in srgb,' + accent + ' 22%,#111827);' +
+      '.temp{background:#27272a;color:#5eead4}' +
+      '.temp{background:color-mix(in srgb,' + accent + ' 22%,#18181b);' +
       'color:color-mix(in srgb,' + accent + ',#ffffff 55%)}' +
       // Flat fallback first, lightened brand second — `color-mix` only reached
       // Baseline in 2023 and this runs on other people's sites.
       '.foot a,.b-link,.lnk{color:#5eead4}' +
-      '.foot a,.b-link,.lnk{color:color-mix(in srgb,' + accent + ',#ffffff 55%)}'
+      '.foot a,.b-link,.lnk{color:color-mix(in srgb,' + accent + ',#ffffff 55%)}' +
+      darkSceneRules()
     )
   }
 
@@ -191,10 +301,12 @@
    * for every visitor running dark mode. Only the partner knows which theirs is.
    */
   function styles(accent, theme) {
-    var light = lightStyles(accent)
-    if (theme === 'dark') return light + darkRules(accent)
-    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}'
-    return light
+    var light = lightStyles(accent) + sceneStyles()
+    // Last, so it beats the dark card's `.fx{display:block}` too.
+    var still = '@media (prefers-reduced-motion:reduce){.scn *{animation:none!important}.fx{display:none!important}}'
+    if (theme === 'dark') return light + darkRules(accent) + still
+    if (theme === 'auto') return light + '@media (prefers-color-scheme:dark){' + darkRules(accent) + '}' + still
+    return light + still
   }
 
   function lightStyles(accent) {
@@ -271,6 +383,7 @@
 
     return (
       '<div class="card">' +
+        sceneHtml(parsed, true) +
         '<div class="head">' +
           '<div><p class="ttl">7-day swell forecast</p>' +
           (cfg.name ? '<span class="name">' + esc(cfg.name) + '</span>' : '') +
@@ -297,6 +410,7 @@
 
     return (
       '<div class="badge">' +
+        sceneHtml(parsed, false) +
         (cfg.name ? '<span class="b-name">' + esc(cfg.name) + '</span>' : '') +
         '<span class="b-wave">' + wave + ' <small>ft</small>' + (swellBits ? ' @ ' + swellBits : '') + '</span>' +
         (parsed.waterTempF != null
@@ -314,6 +428,7 @@
     var brand = cfg.brand || brandFromOrigin()
     var link = cfg.href || ORIGIN
     var isBadge = cfg.variant === 'now'
+    watchVisibility(host)
 
     function paint(inner) {
       root.innerHTML = '<style>' + styles(accent, cfg.theme) + '</style>' + inner
