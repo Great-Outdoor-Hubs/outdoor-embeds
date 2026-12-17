@@ -45,6 +45,31 @@
   })()
   var DEFAULT_ACCENT = '#0f766e'
 
+  /**
+   * Which hub serves the sea photos: the script's own origin when that is one
+   * of our hubs (or a local preview), else the hub `data-href` points at. Null
+   * when neither is ours, and the card renders without a photo. ⛔ Never
+   * `ORIGIN + '/embed/img/'`: on jsDelivr or a self-hosted copy that is a 404
+   * on every render. Same rule as the river widget's `hubOrigin`.
+   */
+  function isOurHost(host) {
+    return /(^|\.)[a-z]+hubs\.com$/.test(host) || host === 'localhost' || host === '127.0.0.1'
+  }
+  function hubOrigin(href) {
+    try {
+      if (isOurHost(new URL(ORIGIN).hostname)) return ORIGIN
+    } catch (e) {
+      /* fall through to the link */
+    }
+    try {
+      var u = new URL(href)
+      if (/(^|\.)[a-z]+hubs\.com$/.test(u.hostname)) return u.origin
+    } catch (e) {
+      /* no usable link */
+    }
+    return null
+  }
+
   // ---- pure helpers (ported from surf-math.ts) ----------------------------
 
   var COMPASS_16 = [
@@ -154,7 +179,8 @@
    * horizon half a period apart. Driven by the reading NOW (else today), and no
    * photo at all without a wave height. Decorative, so hidden from assistive tech.
    */
-  function sceneHtml(parsed, withFx) {
+  function sceneHtml(parsed, withFx, img) {
+    if (!img) return ''
     var now = parsed.current && parsed.current.waveFt != null ? parsed.current : parsed.days[0]
     if (!now || now.waveFt == null || !isFinite(now.waveFt)) return ''
     var state = seaState(now.waveFt)
@@ -170,7 +196,7 @@
     }
     return (
       '<div class="scn" aria-hidden="true">' +
-        '<div class="ph" style="background-image:url(\'' + ORIGIN + '/embed/img/sea-' + state + '.webp\');' +
+        '<div class="ph" style="background-image:url(\'' + img + '/embed/img/sea-' + state + '.webp\');' +
           '--bob:' + sw.bob + 'px;--roll:' + sw.roll + 'deg;animation-duration:' + (period / 2).toFixed(1) + 's"></div>' +
         '<div class="wash"></div>' +
         (sheens ? '<div class="fx">' + sheens + '</div>' : '') +
@@ -387,7 +413,7 @@
 
     return (
       '<div class="card">' +
-        sceneHtml(parsed, true) +
+        sceneHtml(parsed, true, hubOrigin(link)) +
         '<div class="head">' +
           '<div><p class="ttl">7-day swell forecast</p>' +
           (cfg.name ? '<span class="name">' + esc(cfg.name) + '</span>' : '') +
@@ -414,7 +440,7 @@
 
     return (
       '<div class="badge">' +
-        sceneHtml(parsed, false) +
+        sceneHtml(parsed, false, hubOrigin(link)) +
         (cfg.name ? '<span class="b-name">' + esc(cfg.name) + '</span>' : '') +
         '<span class="b-wave">' + wave + ' <small>ft</small>' + (swellBits ? ' @ ' + swellBits : '') + '</span>' +
         (parsed.waterTempF != null

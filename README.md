@@ -19,9 +19,14 @@ anyone can self-host or adapt them.
 ## Why you might want these
 
 The river and surf widgets talk **directly to the public data source from the
-visitor's browser**. There is no backend of ours in the path, no key to rotate,
-nothing to rate-limit, and nothing that breaks if our servers have a bad day. Put
-one on a club page or a trip report and it keeps working whether or not we do.
+visitor's browser**. There is no key to rotate and nothing to rate-limit. Put one
+on a club page or a trip report and it keeps working whether or not our servers
+do.
+
+Two extras come from a Great Outdoor Hubs site, and only when the script is
+served from one or `data-href` points at one: a background photo of the water,
+and on the river card the National Weather Service flood status. Otherwise the
+widget never contacts our servers, and the card renders without them.
 
 | Widget | Data source | Needs a backend? |
 |---|---|---|
@@ -74,7 +79,7 @@ Live streamflow for any USGS gauge, with a 7-day sparkline.
 
 | Attribute | Required | Description |
 |---|---|---|
-| `data-site` | **yes** | USGS site number, for example `04292201`. Find one at [USGS Water Services](https://waterservices.usgs.gov/) |
+| `data-site` | **yes** | USGS site number, for example `04292201`. Find one at [USGS Water Services](https://waterservices.usgs.gov/). A Water Survey of Canada station (`05MJ003`) renders a plain link to `data-href`, since USGS does not carry it |
 | `data-name` | no | Display name. Falls back to the name USGS reports |
 | `data-href` | no | Where the card's link points. Defaults to the script's origin |
 | `data-variant` | no | `flow` (default) for the full card, or `now` for a one-line badge |
@@ -88,10 +93,12 @@ Live streamflow for any USGS gauge, with a 7-day sparkline.
 > "127". If you serve these from anywhere other than a domain whose first label
 > is your name, set `data-brand` explicitly.
 
-The widget makes two requests: instantaneous values for the current reading, and
+The widget asks USGS for instantaneous values for the current reading, and for
 daily values for the sparkline. **Only the first is required.** The daily endpoint
 503s transiently and a missing sparkline is not worth taking the card down for, so
-that failure is swallowed and the card renders without it.
+that failure is swallowed and the card renders without it. When a Great Outdoor
+Hubs site is in reach (see above), it also loads the river photo and asks that
+site for the gauge's flood status. The card never waits for either.
 
 ## Surf and marine forecast
 

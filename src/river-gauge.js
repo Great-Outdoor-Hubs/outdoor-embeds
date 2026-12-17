@@ -65,15 +65,19 @@
   var DEFAULT_ACCENT = '#0f766e'
 
   /**
-   * Where the flood feed lives. The script's own origin when that is one of our
-   * hubs (or a local preview); otherwise the hub `data-href` points at, which is
-   * how a copy served from the open-source mirror on a CDN still finds it. Null
-   * when neither is ours: no flood line, and no doomed request.
+   * Which hub serves the flood feed and the river photos. The script's own
+   * origin when that is one of our hubs (or a local preview); otherwise the hub
+   * `data-href` points at, which is how a copy served from the open-source
+   * mirror on a CDN still finds them. Null when neither is ours: no flood line,
+   * no photo, and no doomed request.
+   *
+   * ⛔ Never `ORIGIN + '/embed/img/'` for the photo: on jsDelivr or a
+   * self-hosted copy that is a 404 on every render.
    */
   function isOurHost(host) {
     return /(^|\.)[a-z]+hubs\.com$/.test(host) || host === 'localhost' || host === '127.0.0.1'
   }
-  function floodOrigin(href) {
+  function hubOrigin(href) {
     try {
       if (isOurHost(new URL(ORIGIN).hostname)) return ORIGIN
     } catch (e) {
@@ -374,7 +378,8 @@
    * the water, faster the further above normal it runs, fainter in a trickle.
    * Decorative, so hidden from assistive tech.
    */
-  function sceneHtml(state, ratio, withFx) {
+  function sceneHtml(state, ratio, withFx, img) {
+    if (!img) return ''
     if (!state) return ''
     var band = WATER[state]
     var r = Math.min(4, Math.max(0.15, ratio || 1))
@@ -393,7 +398,7 @@
     }
     return (
       '<div class="scn" aria-hidden="true">' +
-        '<div class="ph" style="background-image:url(\'' + ORIGIN + '/embed/img/river-' + state + '.webp\')"></div>' +
+        '<div class="ph" style="background-image:url(\'' + img + '/embed/img/river-' + state + '.webp\')"></div>' +
         '<div class="wash"></div>' + fx +
       '</div>'
     )
@@ -620,7 +625,7 @@
 
     return (
       '<div class="card">' +
-        sceneHtml(state, normal && cfs != null ? cfs / normal.p50 : 1, true) +
+        sceneHtml(state, normal && cfs != null ? cfs / normal.p50 : 1, true, hubOrigin(link)) +
         '<div class="head">' +
           '<p class="ttl">Flowing now</p>' +
           (cfg.name ? '<span class="name">' + esc(cfg.name) + '</span>' : '') +
@@ -654,7 +659,7 @@
       : ''
     return (
       '<div class="badge">' +
-        sceneHtml(state, 1, false) +
+        sceneHtml(state, 1, false, hubOrigin(link)) +
         (cfg.name ? '<span class="b-name">' + esc(cfg.name) + '</span>' : '') +
         '<span class="b-val">' + esc(lead.parts.value) + ' <small>' + esc(lead.parts.unit) + '</small></span>' +
         flood +
@@ -724,7 +729,7 @@
     // Optional, like the sparkline, and NEVER awaited by the card: the card
     // paints the moment USGS answers, and the NWS block is added when (if) it
     // arrives. Any failure, or no NWS point, leaves the card as it was.
-    var feed = floodOrigin(link)
+    var feed = hubOrigin(link)
     var floodP = !feed
       ? Promise.resolve(null)
       : getJson(feed + '/api/river-flood/' + encodeURIComponent(cfg.site)).then(
