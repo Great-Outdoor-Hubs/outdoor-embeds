@@ -670,11 +670,22 @@
     var brand = cfg.brand || brandFromOrigin()
     var link = cfg.href || ORIGIN
     var isBadge = cfg.variant === 'now'
-    watchVisibility(host)
 
     function paint(inner) {
       root.innerHTML = '<style>' + styles(accent, cfg.theme) + '</style>' + inner
     }
+
+    // A Canadian station: nothing to fetch, so a plain link to the river page.
+    if (cfg.linkOnly) {
+      var label = 'See ' + esc(cfg.name || 'this river') + ' at ' + esc(brand) + ' →'
+      paint(
+        '<div class="' + (isBadge ? 'msg-sm' : 'msg') + '">' +
+          '<a class="lnk" href="' + esc(link) + '" target="_blank" rel="noopener">' + label + '</a></div>'
+      )
+      return
+    }
+
+    watchVisibility(host)
 
     function fail() {
       paint(
@@ -746,9 +757,15 @@
     // ("04292201"), and a numeric round-trip silently drops the leading zero and
     // queries a different gauge.
     var site = (el.getAttribute('data-site') || '').trim()
-    if (!/^\d{8,15}$/.test(site)) return null
+    // ⛔ A Water Survey of Canada station ("05MJ003") is not on USGS Water
+    // Services. River pages offered snippets for Canadian reaches until
+    // 2026-12-17, so a pasted one renders a link card instead of a blank box.
+    // Mirrors `isWscStationId` in packages/site-shell/src/lib/gauge-name.ts.
+    var canadian = /^\d{2}[A-Z]{2}\d{3}$/.test(site)
+    if (!canadian && !/^\d{8,15}$/.test(site)) return null
     return {
       site: site,
+      linkOnly: canadian,
       name: el.getAttribute('data-name') || '',
       href: el.getAttribute('data-href') || '',
       brand: el.getAttribute('data-brand') || '',
